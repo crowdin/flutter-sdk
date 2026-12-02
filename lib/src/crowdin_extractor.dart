@@ -136,75 +136,61 @@ class Extractor {
     }
   }
 
-//https://docs.google.com/document/d/10e0saTfAv32OZLRmONy866vnaw0I2jwL8zukykpgWBc/edit#heading=h.yfh1gyd78g7g
+  static const _pluralCases = {
+    '0': 'zero',
+    '1': 'one',
+    '2': 'two',
+    'zero': 'zero',
+    'one': 'one',
+    'two': 'two',
+    'few': 'few',
+    'many': 'many',
+    'other': 'other',
+  };
+
   String? _getPlural(
     String locale,
     Message message, [
     Map<String, dynamic> args = const {},
   ]) {
-    const pluralIds = [
-      '=0',
-      '=1',
-      '=2',
-      'few',
-      'many',
-      'other',
-    ];
+    final countName = message.getCountPlaceholder().name;
+    final root = message.parsedMessages.values.firstOrNull;
+    final plural = root?.children
+        .where((node) =>
+            node.type == ST.pluralExpr && node.children[1].value == countName)
+        .firstOrNull;
+    // Unparsable message or a plural nested in a select: null falls back to
+    // the bundled translation.
+    if (plural == null) return null;
 
-    var messageValue = message.value;
-    for (final placeholder in message.placeholders.values) {
-      messageValue = messageValue.replaceAll(
-          '{${placeholder.name}}', '#${placeholder.name}#');
+    final value = message.value;
+    final prefix = value.substring(0, plural.children.first.positionInMessage);
+    final suffix = value.substring(plural.children.last.positionInMessage + 1);
+
+    final branches = <String, String?>{};
+    for (final part in plural.children[5].children) {
+      final isExact = part.children[0].type == ST.equalSign;
+      final pluralCase = _pluralCases[part.children[isExact ? 1 : 0].value];
+      // The first part for a case wins, as in gen-l10n.
+      if (pluralCase == null || branches.containsKey(pluralCase)) continue;
+
+      final openBrace = part.children[isExact ? 2 : 1];
+      final closeBrace = part.children.last;
+      final body = value.substring(
+          openBrace.positionInMessage + 1, closeBrace.positionInMessage);
+      branches[pluralCase] =
+          findPlaceholders(locale, message, '$prefix$body$suffix', args);
     }
 
-    final extractedPlurals = List.generate(pluralIds.length, (i) {
-      final extracted = findPlural(messageValue, pluralIds[i]);
-      var formattedPlural = message.placeholders.values.fold<String?>(
-        extracted,
-        (extracted, placeholder) => extracted?.replaceAll(
-            '#${placeholder.name}#', '{${placeholder.name}}'),
-      );
-      String? formattedMessage = formattedPlural != null
-          ? messageValue.replaceRange(messageValue.indexOf('{'),
-              messageValue.lastIndexOf('}') + 1, formattedPlural)
-          : formattedPlural;
-
-      for (final placeholder in message.placeholders.values) {
-        formattedMessage = formattedMessage?.replaceAll(
-            '#${placeholder.name}#', '{${placeholder.name}}');
-      }
-      return findPlaceholders(locale, message, formattedMessage, args);
-    });
-
-    int howMany = args[message.getCountPlaceholder().name];
     return intl.Intl.pluralLogic(
-      howMany,
+      args[countName] as num,
       locale: locale,
-      zero: extractedPlurals[0],
-      one: extractedPlurals[1],
-      two: extractedPlurals[2],
-      few: extractedPlurals[3],
-      many: extractedPlurals[4],
-      other: extractedPlurals[5],
+      zero: branches['zero'],
+      one: branches['one'],
+      two: branches['two'],
+      few: branches['few'],
+      many: branches['many'],
+      other: branches['other']!,
     );
   }
-}
-
-@visibleForTesting
-String? findPlural(String messageValue, String pluralKey) {
-  final startIndex = messageValue.indexOf(pluralKey);
-
-  /// Returns -1 if no match is found
-  if (startIndex == -1) {
-    return null;
-  }
-  final openingBraceIndex = messageValue.indexOf('{', startIndex);
-  if (openingBraceIndex == -1) {
-    return null;
-  }
-  final closingBraceIndex = messageValue.indexOf('}', openingBraceIndex);
-  if (closingBraceIndex == -1) {
-    return null;
-  }
-  return messageValue.substring(openingBraceIndex + 1, closingBraceIndex);
 }
