@@ -187,11 +187,12 @@ The `Crowdin.loadTranslations()` method fetches translations from Crowdin's CDN.
 The SDK provides automatic fallback to ensure your app always has working translations:
 
 1. **Primary**: Tries to use translations from Crowdin CDN (if loaded successfully)
-2. **Fallback**: Uses local ARB files if cloud translations are unavailable
+2. **Cache**: Uses translations previously downloaded for the same locale if a download isn't possible (no network, connection type not allowed, request failure)
+3. **Fallback**: Uses local ARB files if neither cloud nor cached translations are available
 
-**Fallback occurs when:**
+**Fallback to local ARB files occurs when:**
 
-- Network is unavailable during `loadTranslations()`
+- No translations for the locale have been downloaded before and a download isn't possible
 - Cloud translation structure doesn't match local (e.g., parameters added/removed)
 - Translation key is missing in cloud distribution
 - Parsing error in cloud translation
