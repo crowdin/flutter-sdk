@@ -4,6 +4,8 @@ import 'package:crowdin_sdk/src/common/gen_l10n_types.dart';
 import 'package:crowdin_sdk/src/crowdin.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_arb.dart';
@@ -195,6 +197,116 @@ void main() {
       await Crowdin.loadTranslations(const Locale('fr'));
 
       expect(Crowdin.getText('fr', 'example'), isNull);
+    });
+  });
+
+  group('loadTranslations gets new releases', () {
+    late http.Client apiClient;
+    final isConnectionTypeAllowed = Crowdin.isConnectionTypeAllowed;
+    final now = Crowdin.now;
+    late int release;
+    late bool manifestAvailable;
+    late int manifestRequests;
+    late int translationRequests;
+
+    setUp(() {
+      release = 1;
+      manifestAvailable = true;
+      manifestRequests = 0;
+      translationRequests = 0;
+      apiClient = Crowdin.api.client;
+      SharedPreferences.setMockInitialValues({});
+      Crowdin.isConnectionTypeAllowed = (_) async => true;
+      // The translation file depends on the timestamp in the URL, like the
+      // CDN cache.
+      Crowdin.api.client = MockClient((request) async {
+        if (request.url.path.endsWith('/manifest.json')) {
+          manifestRequests++;
+          if (!manifestAvailable) return http.Response('', 503);
+          return http.Response(
+              jsonEncode({
+                'timestamp': release,
+                'content': {
+                  'de': ['/content/de.json']
+                },
+                'languages': ['de'],
+                'mapping': [],
+              }),
+              200);
+        }
+        translationRequests++;
+        final timestamp = request.url.queryParameters['timestamp'];
+        return http.Response(
+            jsonEncode({'example': 'Release $timestamp'}), 200);
+      });
+    });
+
+    tearDown(() {
+      Crowdin.api.client = apiClient;
+      Crowdin.isConnectionTypeAllowed = isConnectionTypeAllowed;
+      Crowdin.now = now;
+      Crowdin.manifest = null;
+      Crowdin.arb = null;
+    });
+
+    test('does not request the manifest again right after init', () async {
+      await Crowdin.init(distributionHash: 'test_hash');
+
+      await Crowdin.loadTranslations(const Locale('de'));
+
+      expect(manifestRequests, 1);
+      expect(Crowdin.getText('de', 'example'), 'Release 1');
+    });
+
+    test('without updatesInterval, gets a new release', () async {
+      await Crowdin.init(distributionHash: 'test_hash');
+      await Crowdin.loadTranslations(const Locale('de'));
+
+      release = 2;
+      await Crowdin.loadTranslations(const Locale('de'));
+
+      expect(Crowdin.getText('de', 'example'), 'Release 2');
+    });
+
+    test('without updatesInterval, does not download the same release again',
+        () async {
+      await Crowdin.init(distributionHash: 'test_hash');
+      await Crowdin.loadTranslations(const Locale('de'));
+
+      await Crowdin.loadTranslations(const Locale('de'));
+
+      expect(translationRequests, 1);
+      expect(Crowdin.getText('de', 'example'), 'Release 1');
+    });
+
+    test('with updatesInterval, gets a new release after the interval ends',
+        () async {
+      final start = DateTime.now();
+      Crowdin.now = () => start;
+      await Crowdin.init(
+          distributionHash: 'test_hash',
+          updatesInterval: const Duration(minutes: 15));
+      await Crowdin.loadTranslations(const Locale('de'));
+      release = 2;
+
+      Crowdin.now = () => start.add(const Duration(minutes: 14));
+      await Crowdin.loadTranslations(const Locale('de'));
+      expect(manifestRequests, 1);
+      expect(Crowdin.getText('de', 'example'), 'Release 1');
+
+      Crowdin.now = () => start.add(const Duration(minutes: 16));
+      await Crowdin.loadTranslations(const Locale('de'));
+      expect(Crowdin.getText('de', 'example'), 'Release 2');
+    });
+
+    test('requests the manifest again when init could not get it', () async {
+      manifestAvailable = false;
+      await Crowdin.init(distributionHash: 'test_hash');
+
+      manifestAvailable = true;
+      await Crowdin.loadTranslations(const Locale('de'));
+
+      expect(Crowdin.getText('de', 'example'), 'Release 1');
     });
   });
 }

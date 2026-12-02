@@ -31,7 +31,9 @@ class Crowdin {
     _arb = value;
   }
 
-  static DateTime? _translationTimeToUpdate;
+  static DateTime? _manifestTimeToUpdate;
+
+  static bool _isManifestFresh = false;
 
   /// contains certain distribution file paths for locales
   static Map<String, dynamic> _distributionsMap = {};
@@ -46,6 +48,12 @@ class Crowdin {
   static late int? _timestampCached;
 
   static final _api = CrowdinApi();
+
+  @visibleForTesting
+  static CrowdinApi get api => _api;
+
+  @visibleForTesting
+  static DateTime Function() now = DateTime.now;
 
   /// if _withRealTimeUpdates = true, real-time preview is enabled and authentication is required
   static bool _withRealTimeUpdates = false;
@@ -95,11 +103,9 @@ class Crowdin {
     _distributionHash = distributionHash;
     CrowdinLogger.printLog('distributionHash $_distributionHash');
 
-    if (updatesInterval != null) {
-      _updatesInterval = setUpdateInterval(updatesInterval);
-
-      ///set initial value for _translationTimeToUpdate
-      _translationTimeToUpdate = DateTime.now();
+    _updatesInterval =
+        updatesInterval == null ? null : setUpdateInterval(updatesInterval);
+    if (_updatesInterval != null) {
       CrowdinLogger.printLog('updatesInterval $_updatesInterval');
     }
 
@@ -108,20 +114,8 @@ class Crowdin {
       CrowdinLogger.printLog('connectionType $_connectionType');
     }
 
-    /// fetch manifest file to get certain paths for each locale distribution
-    var manifest = await _api.getManifest(distributionHash: _distributionHash);
-
-    if (manifest != null) {
-      _manifest = manifest;
-      _distributionsMap = manifest['content'];
-
-      /// fetch manifest file to check if new updates available
-      _timestamp = manifest['timestamp'];
-
-      _mappingFilePaths = (manifest['mapping'] as List<dynamic>)
-          .map((e) => e.toString())
-          .toList();
-    }
+    _manifestTimeToUpdate = null;
+    _isManifestFresh = await _updateManifest();
 
     _withRealTimeUpdates = withRealTimeUpdates;
 
@@ -130,6 +124,29 @@ class Crowdin {
     if (withRealTimeUpdates && _authConfig != null) {
       setUpRealTimePreviewManager(_authConfig!);
     }
+  }
+
+  static Future<bool> _updateManifest() async {
+    var manifest = await _api.getManifest(distributionHash: _distributionHash);
+    if (manifest == null) return false;
+
+    _manifest = manifest;
+    _distributionsMap = manifest['content'];
+    _timestamp = manifest['timestamp'];
+    _mappingFilePaths = (manifest['mapping'] as List<dynamic>)
+        .map((e) => e.toString())
+        .toList();
+    if (_updatesInterval != null) {
+      _manifestTimeToUpdate = now().add(_updatesInterval!);
+    }
+    return true;
+  }
+
+  static bool get _shouldUpdateManifest {
+    if (manifest == null) return true;
+    if (_updatesInterval == null) return !_isManifestFresh;
+    return _manifestTimeToUpdate == null ||
+        !_manifestTimeToUpdate!.isAfter(now());
   }
 
   static void checkManifestForLocale(Locale locale) {
@@ -156,6 +173,12 @@ class Crowdin {
   static Future<void> loadTranslations(Locale locale) async {
     Map<String, dynamic>? distribution;
 
+    final canRequest = await isConnectionTypeAllowed(_connectionType) &&
+        !CrowdinRequestLimiter().pauseRequests;
+    // The manifest from init() is used once, so app start makes one request.
+    if (canRequest && _shouldUpdateManifest) await _updateManifest();
+    _isManifestFresh = false;
+
     if (manifest != null) {
       try {
         checkManifestForLocale(locale);
@@ -167,15 +190,12 @@ class Crowdin {
     }
 
     // Without a manifest there is no file path to download from.
-    if (manifest == null ||
-        !await isConnectionTypeAllowed(_connectionType) ||
-        CrowdinRequestLimiter().pauseRequests) {
+    if (manifest == null || !canRequest) {
       _useCachedTranslation(locale);
       return;
     }
 
     bool canUpdate = !canUseCachedTranslation(
-      distributionTimeToUpdate: _translationTimeToUpdate,
       translationTimestamp: _timestamp,
       cachedTranslationTimestamp: _timestampCached,
     );
@@ -202,11 +222,6 @@ class Crowdin {
           jsonEncode(distribution),
         );
         _arb = AppResourceBundle(distribution);
-
-        // set initial value for _translationTimeToUpdate
-        if (_updatesInterval != null) {
-          _translationTimeToUpdate = DateTime.now().add(_updatesInterval!);
-        }
 
         if (_timestamp != null && _timestamp != _timestampCached) {
           _storage.setTranslationTimeStamp(_timestamp!);

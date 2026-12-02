@@ -161,7 +161,7 @@ After receiving the translations, change the app locale as usual and the transla
 |--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `distributionHash` | Crowdin Distribution Hash                                                                                                                                                                             |
 | `connectionType`   | Network type to be used for translations download. Supported values are `any`, `wifi`, `mobileData`, `ethernet`                                                                                       |
-| `updatesInterval`  | Translations update interval. Translations will not be updated more frequently than the designated time interval (default minimum is 15 minutes). Instead, it will use previously cached translations |
+| `updatesInterval`  | Translations update interval. The SDK will not check for new translations more frequently than the designated time interval (default minimum is 15 minutes). Instead, it will use previously cached translations |
 
 ## Translation Loading and Caching
 
@@ -178,9 +178,10 @@ The `Crowdin.loadTranslations()` method fetches translations from Crowdin's CDN.
 ### How caching works
 
 - **First call**: Downloads translations from Crowdin CDN and caches them locally
-- **Subsequent calls**: Uses cached translations if the `updatesInterval` hasn't expired
+- **Subsequent calls**: Checks the distribution manifest for a new release and downloads translations only if there is one. Otherwise, uses cached translations
+- **With `updatesInterval`**: Checks for a new release only after the interval has expired
+- **On app launch**: The first call after `Crowdin.init()` reuses the manifest fetched by `init()`, so no extra request is made
 - **Persistence**: Cache survives app restarts, reducing network requests and improving performance
-- **Updates**: Automatically checks for new translations based on your `updatesInterval` setting
 
 ### Translation flow and fallback behavior
 
