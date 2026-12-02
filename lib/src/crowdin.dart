@@ -60,12 +60,17 @@ class Crowdin {
   @visibleForTesting
   static set manifest(Map<String, dynamic>? value) {
     _manifest = value;
+    _distributionsMap = value?['content'] ?? {};
   }
 
   @visibleForTesting
   static set withRealTimeUpdates(bool value) {
     _withRealTimeUpdates = value;
   }
+
+  @visibleForTesting
+  static Future<bool> Function(InternetConnectionType connectionType)
+      isConnectionTypeAllowed = _isConnectionTypeAllowed;
 
   /// contains configuration for real-time preview functionality
   static late CrowdinPreviewManager crowdinPreviewManager;
@@ -161,10 +166,12 @@ class Crowdin {
       }
     }
 
-    if (!await _isConnectionTypeAllowed(_connectionType) ||
+    // Without a manifest there is no file path to download from.
+    if (manifest == null ||
+        !await isConnectionTypeAllowed(_connectionType) ||
         CrowdinRequestLimiter().pauseRequests) {
-      _arb = null;
-      return; // return from function if connection type is forbidden for downloading translations
+      _useCachedTranslation(locale);
+      return;
     }
 
     bool canUpdate = !canUseCachedTranslation(
@@ -173,19 +180,9 @@ class Crowdin {
       cachedTranslationTimestamp: _timestampCached,
     );
 
-    try {
-      if (!canUpdate) {
-        distribution = _storage.getTranslation(locale);
-        if (distribution != null) {
-          _arb = AppResourceBundle(distribution);
-          if (_withRealTimeUpdates) {
-            crowdinPreviewManager.setPreviewArb(
-                _arb!); // set default translations for real-time preview
-          }
-          return;
-        }
-      }
+    if (!canUpdate && _useCachedTranslation(locale)) return;
 
+    try {
       // map locales to avoid problems with different language codes on Crowdin side and supported
       // by GlobalMaterialLocalizations class for some countries
       Locale mappedLocale =
@@ -215,16 +212,33 @@ class Crowdin {
           _storage.setTranslationTimeStamp(_timestamp!);
           _timestampCached = _timestamp;
         }
+      } else {
+        _useCachedTranslation(locale);
+        return;
       }
     } catch (ex) {
       CrowdinLogger.printLog(
           "something went wrong. Crowdin couldn't download translation for '$locale' locale. Next exception occurred: $ex");
-      _arb = null;
+      _useCachedTranslation(locale);
       return;
     }
     if (_withRealTimeUpdates) {
       crowdinPreviewManager.setPreviewArb(_arb!);
     }
+  }
+
+  static bool _useCachedTranslation(Locale locale) {
+    Map<String, dynamic>? distribution;
+    try {
+      distribution = _storage.getTranslation(locale);
+    } catch (ex) {
+      CrowdinLogger.printLog(ex.toString());
+    }
+    _arb = distribution == null ? null : AppResourceBundle(distribution);
+    if (_arb != null && _withRealTimeUpdates) {
+      crowdinPreviewManager.setPreviewArb(_arb!);
+    }
+    return _arb != null;
   }
 
   @visibleForTesting
