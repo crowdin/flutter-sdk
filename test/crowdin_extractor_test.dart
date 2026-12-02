@@ -5,41 +5,58 @@ import 'package:flutter_test/flutter_test.dart';
 import 'test_arb.dart';
 
 void main() {
-  group('CrowdinFormatter findPlural methods tests', () {
-    test('returns null if plural key not found', () {
-      const message = 'message with no plural key';
-      const pluralKey = 'other';
+  group('Plural forms (CLDR keywords and exact matches)', () {
+    Extractor extractor = Extractor();
 
-      final result = findPlural(message, pluralKey);
+    String? pluralText(String locale, String value, int count) {
+      final arb = {
+        '@@locale': locale,
+        'key': value,
+        '@key': {
+          'placeholders': {
+            'count': {'type': 'int'}
+          }
+        },
+      };
+      return extractor
+          .getText(locale, AppResourceBundle(arb), 'key', {'count': count});
+    }
 
-      expect(result, isNull);
+    test('uses the "one" branch for count 1', () {
+      const value =
+          '{count, plural, one {{count} Bewertung} other {{count} Bewertungen}}';
+      expect(pluralText('de', value, 1), '1 Bewertung');
+      expect(pluralText('de', value, 2), '2 Bewertungen');
     });
 
-    test('returns null if opening brace not found', () {
-      const message = 'message with {no closing brace';
-      const pluralKey = 'other';
-
-      final result = findPlural(message, pluralKey);
-
-      expect(result, isNull);
+    test('uses the "zero" branch for count 0', () {
+      const value = '{count, plural, zero{nulle} one{viens} other{daudz}}';
+      expect(pluralText('lv', value, 0), 'nulle');
+      expect(pluralText('lv', value, 1), 'viens');
+      expect(pluralText('lv', value, 5), 'daudz');
     });
 
-    test('returns null if closing brace not found', () {
-      const message = 'message with no opening brace}';
-      const pluralKey = 'other';
-
-      final result = findPlural(message, pluralKey);
-
-      expect(result, isNull);
+    test('uses the "two" branch for count 2', () {
+      const value = '{count, plural, one{ena} two{dve} few{tri} other{več}}';
+      expect(pluralText('sl', value, 2), 'dve');
     });
 
-    test('returns the correct plural string', () {
-      const message = ' {count,plural,=0{no items} =1{one item} other{items}}';
-      const pluralKey = '=0';
+    test('does not match "=1" inside "=10"', () {
+      const value = '{count, plural, =10{ten} =1{exactly one} other{many}}';
+      expect(pluralText('en', value, 1), 'exactly one');
+    });
 
-      final result = findPlural(message, pluralKey);
+    test('does not match a keyword inside another branch text', () {
+      const value =
+          '{count, plural, one{many thanks} few{kilka} many{wiele} other{inne}}';
+      expect(pluralText('pl', value, 5), 'wiele');
+    });
 
-      expect(result, equals('no items'));
+    test('keeps the text around the plural expression', () {
+      const value =
+          'Du hast {count, plural, one{eine Nachricht} other{{count} Nachrichten}} erhalten';
+      expect(pluralText('de', value, 1), 'Du hast eine Nachricht erhalten');
+      expect(pluralText('de', value, 3), 'Du hast 3 Nachrichten erhalten');
     });
   });
 
