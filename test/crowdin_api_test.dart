@@ -115,6 +115,21 @@ void main() {
       expect(storage.getErrorMap(), {getTodayDateString(): 1});
     });
 
+    test('getManifest returns null on a server error with a JSON body',
+        () async {
+      requestLimiter.init(storage);
+
+      final uri =
+          Uri.parse('https://distributions.crowdin.net/hash/manifest.json');
+      when(() => mockHttpClient.get(uri)).thenAnswer(
+        (_) async => http.Response('{"message": "Service Unavailable"}', 503),
+      );
+
+      final result = await crowdinApi.getManifest(distributionHash: 'hash');
+
+      expect(result, isNull);
+    });
+
     test(
         'getManifest returns null and do not call request when requests paused',
         () async {

@@ -206,12 +206,14 @@ void main() {
     final now = Crowdin.now;
     late int release;
     late bool manifestAvailable;
+    late String? manifestBody;
     late int manifestRequests;
     late int translationRequests;
 
     setUp(() {
       release = 1;
       manifestAvailable = true;
+      manifestBody = null;
       manifestRequests = 0;
       translationRequests = 0;
       apiClient = Crowdin.api.client;
@@ -223,6 +225,7 @@ void main() {
         if (request.url.path.endsWith('/manifest.json')) {
           manifestRequests++;
           if (!manifestAvailable) return http.Response('', 503);
+          if (manifestBody != null) return http.Response(manifestBody!, 200);
           return http.Response(
               jsonEncode({
                 'timestamp': release,
@@ -306,6 +309,17 @@ void main() {
       manifestAvailable = true;
       await Crowdin.loadTranslations(const Locale('de'));
 
+      expect(Crowdin.getText('de', 'example'), 'Release 1');
+    });
+
+    test('keeps the previous manifest when a new one is not valid', () async {
+      await Crowdin.init(distributionHash: 'test_hash');
+      await Crowdin.loadTranslations(const Locale('de'));
+
+      manifestBody = '{"message": "Service Unavailable"}';
+      await Crowdin.loadTranslations(const Locale('de'));
+
+      expect(Crowdin.manifest?['timestamp'], 1);
       expect(Crowdin.getText('de', 'example'), 'Release 1');
     });
   });

@@ -128,14 +128,19 @@ class Crowdin {
 
   static Future<bool> _updateManifest() async {
     var manifest = await _api.getManifest(distributionHash: _distributionHash);
-    if (manifest == null) return false;
+    final content = manifest?['content'];
+    final mapping = manifest?['mapping'];
+    final timestamp = manifest?['timestamp'];
+    if (content is! Map<String, dynamic> ||
+        mapping is! List ||
+        timestamp is! int?) {
+      return false;
+    }
 
     _manifest = manifest;
-    _distributionsMap = manifest['content'];
-    _timestamp = manifest['timestamp'];
-    _mappingFilePaths = (manifest['mapping'] as List<dynamic>)
-        .map((e) => e.toString())
-        .toList();
+    _distributionsMap = content;
+    _timestamp = timestamp;
+    _mappingFilePaths = mapping.map((e) => e.toString()).toList();
     if (_updatesInterval != null) {
       _manifestTimeToUpdate = now().add(_updatesInterval!);
     }
