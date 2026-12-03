@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 1.1.3
+
+- fix: render `zero`, `one` and `two` plural forms from OTA translations
+- fix: use cached translations when a download is not possible
+- fix: check for new releases when loading translations
+
 ## 1.1.2
 
 fix: allow the `intl` 0.20.x line used by current Flutter SDK releases

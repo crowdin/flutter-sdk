@@ -88,7 +88,7 @@ To manage distributions, open the Crowdin project and go to the *Translations* >
 
   ```yml
   dependencies:
-    crowdin_sdk: ^1.1.2
+    crowdin_sdk: ^1.1.3
 
     flutter_localizations:
       sdk: flutter
