@@ -46,6 +46,8 @@ class CrowdinApi {
       } else if (response.statusCode >= 400 && response.statusCode < 500) {
         requestLimiter.incrementErrorCounter();
         return null;
+      } else if (response.statusCode >= 300) {
+        return null;
       } else {
         Map<String, dynamic> responseDecoded =
             jsonDecode(utf8.decode(response.bodyBytes));
