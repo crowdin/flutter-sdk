@@ -171,13 +171,14 @@ class Extractor {
     for (final part in plural.children[5].children) {
       final isExact = part.children[0].type == ST.equalSign;
       final pluralCase = _pluralCases[part.children[isExact ? 1 : 0].value];
-      // The first part for a case wins, as in gen-l10n.
-      if (pluralCase == null || branches.containsKey(pluralCase)) continue;
+      if (pluralCase == null) continue;
 
       final openBrace = part.children[isExact ? 2 : 1];
       final closeBrace = part.children.last;
       final body = value.substring(
           openBrace.positionInMessage + 1, closeBrace.positionInMessage);
+      // The last part for a case wins, as in gen-l10n: a later part
+      // overwrites an earlier one, e.g. `one{…}` after `=1{…}`.
       branches[pluralCase] =
           findPlaceholders(locale, message, '$prefix$body$suffix', args);
     }

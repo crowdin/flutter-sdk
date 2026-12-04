@@ -46,6 +46,17 @@ void main() {
       expect(pluralText('en', value, 1), 'exactly one');
     });
 
+    test('lets the last part for a case win, as in gen-l10n', () {
+      const value = '{count, plural, =1{1 x} one{{count} x} other{{count} xs}}';
+      expect(pluralText('hr', value, 21), '21 x');
+      expect(pluralText('hr', value, 1), '1 x');
+      expect(pluralText('hr', value, 5), '5 xs');
+
+      const reversed =
+          '{count, plural, one{{count} x} =1{1 x} other{{count} xs}}';
+      expect(pluralText('hr', reversed, 21), '1 x');
+    });
+
     test('does not match a keyword inside another branch text', () {
       const value =
           '{count, plural, one{many thanks} few{kilka} many{wiele} other{inne}}';
