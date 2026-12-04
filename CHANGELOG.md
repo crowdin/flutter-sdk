@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 1.1.4
+
+fix: let the last plural part for a case win, as in gen-l10n
+
 ## 1.1.3
 
 - fix: render `zero`, `one` and `two` plural forms from OTA translations
