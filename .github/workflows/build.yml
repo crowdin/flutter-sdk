@@ -28,6 +28,10 @@ jobs:
 
   code-coverage:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Codecov upload authenticates with the job's OIDC token
+      checks: write # dorny/test-reporter creates the check run
     needs: test
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +61,7 @@ jobs:
       - name: Upload coverage report to Codecov
         uses: codecov/codecov-action@v4
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: true
 
   android-example:
     runs-on: ubuntu-latest
